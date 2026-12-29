@@ -27,6 +27,9 @@ main{display:grid;grid-template-columns:minmax(0,1fr)}
 #gen[hidden]{display:none}input{-webkit-user-select:text;user-select:text;font:inherit;font-weight:700;width:100%;min-height:44px;color:var(--ink);background:var(--sheet);border:1.5px solid var(--edge);border-radius:8px;padding:4px 10px}
 #clef:disabled{opacity:1;border-color:transparent;background:none;appearance:none;-webkit-appearance:none;color:var(--ink)}.two{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:8px}
 #accs button{padding:4px 2px}
+#stage{position:relative}
+#pick{position:absolute;inset:0 auto 0 0;width:min(78%,290px);overflow-y:auto;overscroll-behavior:contain;background:var(--sheet);border:2px solid var(--on);border-radius:10px;box-shadow:0 6px 22px rgb(20 60 100/.25);z-index:2;padding-block:calc(50% + 0px)}#pick[hidden]{display:none}
+#pick button{display:flex;justify-content:space-between;align-items:center;width:100%;height:44px;border:0;border-radius:0;background:none;text-align:left;padding:0 14px}#pick button.c{background:var(--on);color:var(--onink)}#pick i{font-style:normal;font-size:13px;font-weight:700;opacity:.75}
 #pad{touch-action:none;cursor:pointer;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none}
 #staff,#staff *{pointer-events:none}
 #staff{-webkit-tap-highlight-color:transparent;display:block;width:100%;background:var(--sheet);border-radius:10px;touch-action:none;cursor:pointer;user-select:none;-webkit-user-select:none}
@@ -42,7 +45,7 @@ main{display:grid;grid-template-columns:minmax(0,1fr)}
 <div class="two"><label>楽器<select id="inst"></select></label><label>音部記号<select id="clef"></select></label></div>
 <div class="two" id="gen" hidden><label>実音の高さ（記譜から）<select id="oct"></select></label><label>楽器名（なくても可）<input id="gname" maxlength="16" autocomplete="off" enterkeyhint="done"></label></div>
 <div class="top"><p id="now" aria-live="polite"></p><button id="jump"></button></div>
-<div id="pad"><svg id="staff" viewBox="0 0 340 262" tabindex="0" role="slider" aria-label="五線。タップか上下キーで音の高さ、上の1stから4thか左右キーでパートを選ぶ" aria-valuemin="0" aria-valuemax="60" aria-valuenow="0"></svg></div>
+<div id="stage"><div id="pad"><svg id="staff" viewBox="0 0 340 262" tabindex="0" role="slider" aria-label="五線。タップか上下キーで音の高さ、上の1stから4thか左右キーでパート、音部記号のあたりで楽器を選ぶ" aria-valuemin="0" aria-valuemax="60" aria-valuenow="0"></svg></div><div id="pick" role="listbox" aria-label="楽器を選ぶ" hidden></div></div>
 <div id="accs"></div>
 <div class="row"><button class="go" id="add">次の楽器へ ▶</button><button id="undo">元に戻す</button><button id="snd" aria-label="タップした音を鳴らす"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5v5h3.5L12 19V5L7.5 9.5z" fill="currentColor"/><path class="on" d="M15.5 9a4 4 0 0 1 0 6M18 6.2a8 8 0 0 1 0 11.6"/><path class="off" d="M16 9.5l5 5M21 9.5l-5 5"/></svg></button></div>
 <div class="set"><label>パート<button id="split" type="button"></button></label><label>基準ピッチ<select id="a4"></select></label><label>実音の表記<select id="nm"><option value="en">英語 B♭</option><option value="de">ドイツ B</option></select></label></div>
@@ -270,6 +273,7 @@ function staff(){
  $('staff').setAttribute('viewBox',`0 0 340 ${H}`);
  if(many){h+=`<rect x="${colX(e.p)-33}" y="4" width="66" height="${H-8}" rx="8" fill="var(--field)" opacity=".75"/>`;
   for(let j=1;j<5;j++)h+=`<rect x="${colX(j)-29}" y="7" width="58" height="28" rx="7" fill="var(${j==e.p?'--on':'--sheet'})" stroke="var(--on)" stroke-width="1.2"/><text x="${colX(j)}" y="26" text-anchor="middle" font-size="15" font-weight="900" fill="var(${j==e.p?'--onink':'--ink'})">${PN[j]}</text>`+(j>1?`<line x1="${colX(j)-34}" x2="${colX(j)-34}" y1="42" y2="${H-10}" stroke="var(--line)" stroke-width="1.2" stroke-dasharray="3 4"/>`:'')}
+ h+=`<rect x="6" y="7" width="52" height="28" rx="7" fill="var(--field)" stroke="var(--on)" stroke-width="1.2"/><text x="26" y="25.5" text-anchor="middle" font-size="13" font-weight="900" fill="var(--ink)">楽器</text><path d="M44 19l4-5 4 5zM44 23l4 5 4-5z" fill="var(--ink)"/>`;
  for(let j=0;j<5;j++)h+=`<line x1="8" x2="332" y1="${Y-j*2*S}" y2="${Y-j*2*S}" stroke="var(--ink)" stroke-width="1.2"/>`;
  h+='<g fill="var(--ink)">'+(c=='a'||c=='t'?gl('c',8,Y-((c=='a'?4:6)-4)*S,2*S/250):gl(c,8,Y,2*S/250))+'</g>';
  for(const z of many?g.filter(z=>z.p>0&&(z==e||z.p!=e.p)):[e]){if(!z.n)continue;
@@ -284,19 +288,32 @@ function staff(){
 const setD=d=>{const e=cur(),R=rng(clef(e));d=Math.max(R.b+R.lo,Math.min(R.b+R.hi,d));if(e.n&&e.n.d==d)return;e.n={d,a:0};e.k=1;st.pick=null;drag?light():render()};
 // 指で隠れないよう、タッチのときは指の6段上(線3本ぶん)に音符を置く。マウスはその場所
 const fromY=ev=>Math.round(rawY(ev)),rawY=ev=>{const c=clef(cur()),b=$('staff').getBoundingClientRect(),y=(ev.clientY-b.top)*340/b.width-(ev.pointerType=='touch'?6*S:0);return rng(c).b+(yb(c)-y)/S};
+// 音部記号のあたりを触ると楽器の一覧。上下になぞって離すとその楽器へ、軽くタップなら開いたままにして選べる
+const IH=44,PI=[...INS];let wheel=null,armed=0; // armed: 開いたときのタップがそのまま一覧に当たるのを防ぐ
+$('pick').onpointerdown=()=>{armed=1};
+const shut=()=>{$('pick').hidden=true;wheel=null};
+const mark=n=>{[...$('pick').children].forEach((b,j)=>b.classList.toggle('c',j==n))};
+function openPick(){const p=$('pick'),at=PI.indexOf(I[cur().i]);
+ p.replaceChildren(...PI.map(i=>{const b=mk('button','',i.name),n=st.es.filter(e=>e.i==i.id&&e.n).length;b.setAttribute('role','option');b.setAttribute('aria-selected',i.id==cur().i);if(n)b.append(mk('i','',n+'音'));b.onclick=ev=>{if(armed||!ev.detail)goInst(i)};return b}));
+ armed=0;p.hidden=false;p.style.paddingBlock=(p.clientHeight-IH)/2+'px';p.scrollTop=at*IH;mark(at);return at}
+const goInst=i=>{shut();if(i.id!=cur().i)act(()=>toInst(i))};
+addEventListener('keydown',e=>{if(e.key=='Escape')shut()});
+addEventListener('pointerdown',e=>{if(!$('pick').hidden&&!$('stage').contains(e.target))shut()});
 let hold=null; // 入力済みの音符に触れている間。動かさずに離すと消す
-$('pad').onpointerdown=ev=>{if(ev.button)return;
+$('pad').onpointerdown=ev=>{if(ev.button)return;finger=ev.pointerType=='touch';late=0;
+ if(!$('pick').hidden)return shut();
  const b=$('staff').getBoundingClientRect(),u=340/b.width,x=(ev.clientX-b.left)*u,y=(ev.clientY-b.top)*u,w=cur().p,j=w?Math.max(1,Math.min(4,Math.floor((x-62)/68)+1)):0;
+ if(x<60){$('pad').setPointerCapture(ev.pointerId);const at=openPick();wheel={y:ev.clientY,at,n:at,go:0};return}
  if(w&&y<39)return act(()=>toPart(j));
  $('pad').setPointerCapture(ev.pointerId);
  const t=w?(cur().p==j?cur():grp().find(z=>z.p==j)):cur(),d=fromY(ev);
  if(t?.n){const c=clef(t),ny=yb(c)-(t.n.d-rng(c).b)*S,nx=w?colX(j)+5:196;
   if(d==t.n.d||(Math.abs(y-ny)<S*1.6&&Math.abs(x-nx)<34)){hold={id:t.id,y:ev.clientY};return}}
  keep();if(w)toPart(j);drag=1;setD(d);light()};
-$('pad').onpointermove=ev=>{if(hold&&Math.abs(ev.clientY-hold.y)>8){keep();st.sel=hold.id;hold=null;drag=1}if(!drag)return;const n=cur().n,v=rawY(ev);if(!n||Math.abs(v-n.d)>.7)setD(Math.round(v))};
+$('pad').onpointermove=ev=>{if(wheel){const dy=wheel.y-ev.clientY;if(Math.abs(dy)>8)wheel.go=1;if(wheel.go){const t=Math.max(0,Math.min((PI.length-1)*IH,wheel.at*IH+dy*1.4));$('pick').scrollTop=t;const n=Math.round(t/IH);if(n!=wheel.n){wheel.n=n;mark(n)}}return}if(hold&&Math.abs(ev.clientY-hold.y)>8){keep();st.sel=hold.id;hold=null;drag=1}if(!drag)return;const n=cur().n,v=rawY(ev);if(!n||Math.abs(v-n.d)>.7)setD(Math.round(v))};
 $('pad').addEventListener('touchmove',ev=>ev.preventDefault(),{passive:false});
-$('pad').onpointerup=()=>{toneOff();if(hold){const id=hold.id;hold=null;act(()=>{st.sel=id;const e=cur();e.n=null;e.k=0;st.pick=null})}if(drag){drag=0;render()}};
-$('pad').onpointercancel=()=>{toneOff();hold=null;if(drag){drag=0;render()}};
+$('pad').onpointerup=()=>{if(wheel){const w=wheel;wheel=null;if(w.go)goInst(PI[w.n]);return}toneOff();if(hold){const id=hold.id;hold=null;act(()=>{st.sel=id;const e=cur();e.n=null;e.k=0;st.pick=null})}if(drag){drag=0;render()}};
+$('pad').onpointercancel=()=>{late=0;if(wheel)shut();toneOff();hold=null;if(drag){drag=0;render()}};
 const step=v=>{const e=cur(),b=rng(clef(e)).b;keep();setD(e.n?e.n.d+v:b+4);blip()};
 $('staff').onkeydown=ev=>{const v={ArrowUp:1,ArrowDown:-1}[ev.key];if(v){ev.preventDefault();step(v)}const w={ArrowRight:1,ArrowLeft:-1}[ev.key],p=cur().p;if(w&&p&&p+w>0&&p+w<5){ev.preventDefault();act(()=>toPart(p+w))}};
 
@@ -304,7 +321,14 @@ $('staff').onkeydown=ev=>{const v={ArrowUp:1,ArrowDown:-1}[ev.key];if(v){ev.prev
 let ac,play=null;
 function stop(){if(!play)return;const p=play;play=null;clearTimeout(p.t);try{p.g.gain.cancelScheduledValues(ac.currentTime);p.g.gain.setTargetAtTime(0,ac.currentTime,.04);p.o.forEach(o=>o.stop(ac.currentTime+.3))}catch(e){}btn()}
 const btn=()=>{for(const[i,m,t]of[['pj','j','純正律で聴く'],['pe','e','平均律で聴く']]){const on=play&&play.m==m;$(i).textContent=on?'■ 止める':t;$(i).setAttribute('aria-pressed',!!on)}};
-const actx=()=>{ac=ac||new(window.AudioContext||window.webkitAudioContext)();if(ac.state!='running')ac.resume();return ac};
+// iPhoneは、指を離した時かボタンを押した時にしか音を始められない。触れた瞬間に音の装置を作ると
+// 止まったままになるので、必ず解禁される時に作り、動き出さなければ次の操作で作り直す
+let finger=false,late=0,tone=null;
+function actx(){if(ac&&ac.state=='running')return ac;
+ if(!ac||ac.stuck||ac.state=='closed'){try{ac?.close()}catch(e){}tone=null;ac=new(window.AudioContext||window.webkitAudioContext)();
+  const b=ac.createBufferSource();b.buffer=ac.createBuffer(1,1,22050);b.connect(ac.destination);b.start(0)}
+ const a=ac;a.resume()?.catch?.(()=>{});setTimeout(()=>{if(a.state!='running')a.stuck=1},400);return a}
+const asleep=()=>finger&&ac?.state!='running';
 const wave=()=>ac.createPeriodicWave(new Float32Array(9),new Float32Array([0,1,.7,.5,.35,.25,.16,.1,.06]));
 // 楽器ごとの録音音源 [snd/ のファイル名, 高音を丸める周波数]。無い楽器は近いもので代用、「表にない楽器」は電子音
 const TB={picc:['piccolo'],fl:['flute'],ob:['oboe'],eh:['english_horn'],fg:['bassoon'],escl:['clarinet'],cl:['clarinet'],acl:['clarinet'],bcl:['clarinet'],cbcl:['clarinet'],ssx:['soprano_sax'],asx:['alto_sax'],tsx:['tenor_sax'],bsx:['baritone_sax'],tp:['trumpet'],tpc:['trumpet'],crn:['trumpet',3200],flg:['trumpet',1700],hr:['french_horn'],tb:['trombone'],btb:['trombone'],eup:['tuba'],tub:['tuba'],cb:['contrabass'],glo:['glockenspiel'],xyl:['xylophone'],vib:['vibraphone'],mar:['marimba'],pft:['piano'],tim:['timpani']};
@@ -325,16 +349,19 @@ function voice(f,s,lp,legato,out=ac.destination,lv=1){const g=ac.createGain(),t=
 const fade=(v,x,rel)=>{try{v.g.gain.setTargetAtTime(0,x,rel);v.o.stop(x+rel*8)}catch(e){}};
 const end=v=>fade(v,Math.max(ac.currentTime,v.t+v.min),v.rel);
 // 五線に触れている間、その音(実音・平均律)を鳴らす。短いタップでも少しの間は鳴らす
-let tone=null,seq=0;
+let seq=0;
 function toneOn(){const e=cur();if(!st.snd||!e.n)return;const m=conc(e).m,f=st.a4*2**((m-69)/12);
+ if(asleep()){late=1;return} // 指を離した時に鳴らす
  if(tone&&tone.f==f&&tone.i==e.i)return;stop();
  try{actx();const old=tone?.v;if(old)fade(old,ac.currentTime,.015);
  const my=++seq,t0=performance.now(),T=tone={f,i:e.i},[n,lp]=TB[e.i]||[];
  const go=s=>{if(my!=seq||(tone!=T&&performance.now()-t0>1200))return;const v=voice(f,s,lp,old);if(tone==T)T.v=v;else end(v)};
  const s=n?sample(n,m):null;if(s instanceof Promise)s.then(go);else go(s)}catch(x){}}
-function toneOff(){const T=tone;tone=null;try{actx();if(T?.v)end(T.v)}catch(e){}}
+function toneOff(){const T=tone;tone=null;if(T?.v)end(T.v)}
 const blip=()=>{toneOn();toneOff()};
-for(const x of['touchend','click'])addEventListener(x,()=>{if(st.snd)try{actx()}catch(e){}},{passive:true}); // スマホは指を離したときに音が解禁される
+for(const x of['touchend','click'])addEventListener(x,()=>{finger=false;if(!st.snd){late=0;return}
+ const play1=late;late=0;try{const a=actx();if(!play1)return;const t=performance.now(),go=()=>{if(performance.now()-t<1500&&!tone)blip()};
+  a.state=='running'?go():a.resume().then(go,()=>{})}catch(e){}},{capture:true,passive:true});
 // 全パートをいっしょに鳴らす。m: 'j' 純正律 / 'e' 平均律
 function sound(m){const was=play&&play.m;stop();if(was==m||!view.length)return;
  try{actx();const g=ac.createGain(),lim=ac.createDynamicsCompressor();g.connect(lim);lim.connect(ac.destination);
