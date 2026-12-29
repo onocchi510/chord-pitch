@@ -2,15 +2,17 @@
 <html lang="ja"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>コード &amp; 純正律ピッチ判定</title>
-<meta name="claude:search" content="吹奏楽の1つの五線に並んだ1st〜4thの列をタップして音を選ぶと、コードネームの候補と、純正律で演奏するときのピッチ(セント)が表示されるツール。移調楽器は記譜音のまま入力でき、±0にする基準の音を切り替えられる。明るく薄い青の入力欄に白い五線紙、右に結果一覧。コードファインダー、チューニング表。">
+<meta name="claude:search" content="吹奏楽の1つの五線に並んだ1st〜4thの列をタップして音を選ぶと、コードネームの候補と、純正律で演奏するときのピッチ(セント)が表示されるツール。移調楽器は記譜音のまま入力でき、±0にする基準の音を切り替えられる。黄色の入力欄に白い五線紙、右に結果一覧。コードファインダー、チューニング表。">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="コード判定">
-<meta name="theme-color" content="#e6f4ff" media="(prefers-color-scheme:light)"><meta name="theme-color" content="#214264" media="(prefers-color-scheme:dark)">
+<meta name="theme-color" content="#f5b82e">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@500;700;900&display=swap">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#fff,#111d2c);--ink:light-dark(#1f4468,#e8f3ff);--soft:light-dark(#54759a,#a8c3df);--line:light-dark(#e1eefa,#2e4763);--edge:light-dark(#aed3f2,#5a83ab);--field:light-dark(#e6f4ff,#214264);--sheet:light-dark(#fff,#1a2b40);--hi:light-dark(#5b57d6,#c0bcff);--lo:light-dark(#007c99,#7fdcf0);--on:light-dark(#a6d8ff,#a6d8ff);--onink:light-dark(#123f68,#0f2f4d)}
+:root{color-scheme:light dark;--bg:light-dark(#fff,#17140d);--ink:light-dark(#1a1608,#f6f0df);--soft:light-dark(#5d573f,#c4bb9c);--line:light-dark(#e8e1cb,#3b3521);--edge:light-dark(#c9bd94,#8f8769);--field:#f5b82e;--tint:#fdefc6;--sheet:light-dark(#fff,#2a2517);--hi:light-dark(#b3202f,#ff9d92);--lo:light-dark(#17607f,#8fd0ea);--on:#f5b82e;--onink:#1a1608}
+/* 黄色い入力欄は、明るい画面でも暗い画面でも同じ色(チューナーとそろえる) */
+.in{--ink:#1a1608;--soft:#5d573f;--line:#ddd3b4;--edge:#7a6420;--sheet:#fff;--hi:#b3202f;--lo:#17607f;--on:#1a1608;--onink:#fff;color:var(--ink);color-scheme:light}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{overflow-anchor:none;margin:0;background:var(--bg);color:var(--ink);font:500 16px/1.5 "Zen Kaku Gothic New","Hiragino Sans","Noto Sans JP",sans-serif;overflow-x:clip}
@@ -33,7 +35,7 @@ main{display:grid;grid-template-columns:minmax(0,1fr)}
 #clef:disabled{opacity:1;border-color:transparent;background:none;appearance:none;-webkit-appearance:none;color:var(--ink)}.two{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:8px}
 #accs button{padding:4px 2px}
 #stage{position:relative}
-#pick{position:absolute;inset:0 auto 0 0;width:min(78%,290px);overflow-y:auto;overscroll-behavior:contain;background:var(--sheet);border:2px solid var(--on);border-radius:10px;box-shadow:0 6px 22px rgb(20 60 100/.25);z-index:2;padding-block:calc(50% + 0px)}#pick[hidden]{display:none}
+#pick{position:absolute;inset:0 auto 0 0;width:min(78%,290px);overflow-y:auto;overscroll-behavior:contain;background:var(--sheet);border:2px solid var(--on);border-radius:10px;box-shadow:0 6px 22px rgb(40 30 0/.3);z-index:2;padding-block:calc(50% + 0px)}#pick[hidden]{display:none}
 #pick button{display:flex;justify-content:space-between;align-items:center;width:100%;height:44px;border:0;border-radius:0;background:none;text-align:left;padding:0 14px}#pick button.c{background:var(--on);color:var(--onink)}#pick i{font-style:normal;font-size:13px;font-weight:700;opacity:.75}
 #pad{touch-action:none;cursor:pointer;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none}
 #staff,#staff *{pointer-events:none}
@@ -285,10 +287,10 @@ function staff(){
  const e=cur(),c=clef(e),R=rng(c),Y=yb(c),H=Y-R.lo*S+52,g=grp(),many=e.p>0,ply=poly(e);let h='';
  const px={};if(ply){let last=-9,sh=0;for(const z of g.filter(z=>z.n).sort((a,b)=>a.n.d-b.n.d||a.n.a-b.n.a)){sh=z.n.d-last<2&&!sh?1:0;last=z.n.d;px[z.id]=[PX+sh*25,sh]}}
  $('staff').setAttribute('viewBox',`0 0 340 ${H}`);
- if(many){h+=`<rect x="${colX(e.p)-33}" y="4" width="66" height="${H-8}" rx="8" fill="var(--field)" opacity=".75"/>`;
+ if(many){h+=`<rect x="${colX(e.p)-33}" y="4" width="66" height="${H-8}" rx="8" fill="var(--tint)"/>`;
   for(let j=1;j<5;j++)h+=`<rect x="${colX(j)-29}" y="7" width="58" height="28" rx="7" fill="var(${j==e.p?'--on':'--sheet'})" stroke="var(--on)" stroke-width="1.2"/><text x="${colX(j)}" y="26" text-anchor="middle" font-size="15" font-weight="900" fill="var(${j==e.p?'--onink':'--ink'})">${PN[j]}</text>`+(j>1?`<line x1="${colX(j)-34}" x2="${colX(j)-34}" y1="42" y2="${H-10}" stroke="var(--line)" stroke-width="1.2" stroke-dasharray="3 4"/>`:'')}
- if(ply)h+=`<rect x="${PD}" y="4" width="158" height="${H-8}" rx="8" fill="var(--field)" opacity=".75"/><text x="118" y="26" text-anchor="middle" font-size="14" font-weight="900" fill="var(--soft)">選ぶ・消す</text><text x="${PD+79}" y="26" text-anchor="middle" font-size="14" font-weight="900" fill="var(--ink)">タップで音を足す</text>`;
- h+=`<rect x="6" y="7" width="52" height="28" rx="7" fill="var(--field)" stroke="var(--on)" stroke-width="1.2"/><text x="26" y="25.5" text-anchor="middle" font-size="13" font-weight="900" fill="var(--ink)">楽器</text><path d="M44 19l4-5 4 5zM44 23l4 5 4-5z" fill="var(--ink)"/>`;
+ if(ply)h+=`<rect x="${PD}" y="4" width="158" height="${H-8}" rx="8" fill="var(--tint)"/><text x="118" y="26" text-anchor="middle" font-size="14" font-weight="900" fill="var(--soft)">選ぶ・消す</text><text x="${PD+79}" y="26" text-anchor="middle" font-size="14" font-weight="900" fill="var(--ink)">タップで音を足す</text>`;
+ h+=`<rect x="6" y="7" width="52" height="28" rx="7" fill="var(--tint)" stroke="var(--on)" stroke-width="1.2"/><text x="26" y="25.5" text-anchor="middle" font-size="13" font-weight="900" fill="var(--ink)">楽器</text><path d="M44 19l4-5 4 5zM44 23l4 5 4-5z" fill="var(--ink)"/>`;
  for(let j=0;j<5;j++)h+=`<line x1="8" x2="332" y1="${Y-j*2*S}" y2="${Y-j*2*S}" stroke="var(--ink)" stroke-width="1.2"/>`;
  h+='<g fill="var(--ink)">'+(c=='a'||c=='t'?gl('c',8,Y-((c=='a'?4:6)-4)*S,2*S/250):gl(c,8,Y,2*S/250))+'</g>';
  let ao=0,ad=-99;for(const z of ply?g.filter(z=>z.n).sort((a,b)=>b.n.d-a.n.d):many?g.filter(z=>z.p>0&&(z==e||z.p!=e.p)):[e]){if(!z.n)continue;
