@@ -238,17 +238,19 @@ const start=()=>({es:[{id:1,i:'picc',p:1,n:null}],sel:1,a4:442,nm:'en',sev:'h',s
 let st=start(),hist=[],last=null; // last: 前回の入力
 const KEY='jikomi-chord-v1';
 const valid=s=>s&&Array.isArray(s.es)&&s.es.length&&s.es.every(e=>I[e.i]&&(!e.n||Number.isFinite(e.n.d)&&Number.isFinite(e.n.a)));
-const load=s=>{s?.es?.forEach?.(e=>{if(e.i=='pfb'){e.i='pft';e.c='f'}});if(valid(s)){st={...start(),...s};uid=Math.max(9,...st.es.map(e=>e.id))+1}};
+const load=s=>{s?.es?.forEach?.(e=>{if(e.i=='pfb'){e.i='pft';e.c='f'}if(I[e.i]&&poly(e))e.p=0});if(valid(s)){st={...start(),...s};uid=Math.max(9,...st.es.map(e=>e.id))+1}};
 const cur=()=>st.es.find(e=>e.id==st.sel)||st.es[0];
 const keep=()=>{hist.push(JSON.stringify(st));if(hist.length>60)hist.shift()};
 const act=f=>{keep();f();render()};
-const label=e=>(I[e.i].gen&&e.nm?e.nm+' '+I[e.i].name.replace(/（.*/,''):I[e.i].name)+(e.p?' '+PN[e.p]:'');
+const label=e=>(I[e.i].gen&&e.nm?e.nm+' '+I[e.i].name.replace(/（.*/,''):I[e.i].name)+(poly(e)&&Object.keys(I[e.i].cl).length>1&&(I[e.i].fix||clef(e)!=I[e.i].clef)?{g:'（ト音）',f:'（ヘ音）',t:'（テナー）'}[clef(e)]:'')+(e.p?' '+PN[e.p]:'');
 
 // 一覧は楽器の選択肢と同じ順、同じ楽器はパート順
-const RANK=Object.fromEntries(INS.map((x,j)=>[x.id,j])),sorted=()=>[...st.es].sort((a,b)=>RANK[a.i]-RANK[b.i]||(a.nm||'').localeCompare(b.nm||'','ja')||(a.gid||0)-(b.gid||0)||a.p-b.p||a.id-b.id);
+const RANK=Object.fromEntries(INS.map((x,j)=>[x.id,j])),sorted=()=>[...st.es].sort((a,b)=>RANK[a.i]-RANK[b.i]||(a.nm||'').localeCompare(b.nm||'','ja')||(a.gid||0)-(b.gid||0)||a.p-b.p||(poly(a)?(b.n?conc(b).m:-1)-(a.n?conc(a).m:-1):0)||a.id-b.id);
 
 // 同じ楽器のパートは1つの五線にまとめる。gid は「表にない楽器」を区別する番号
-const gk=e=>e.i+(I[e.i].gen?'|'+(e.gid??(e.nm||'')+oct(e)):''),grp=()=>{const k=gk(cur());return st.es.filter(e=>gk(e)==k)};
+// 打楽器、ピアノ、コントラバスは、1つの五線に音を重ねられる(音ごとに1件)。ト音とヘ音は別々の五線として持つ
+const poly=e=>!!I[e.i].fix||e.i=='tim'||e.i=='cb';
+const gk=e=>e.i+(poly(e)?'|'+clef(e):I[e.i].gen?'|'+(e.gid??(e.nm||'')+oct(e)):''),grp=()=>{const k=gk(cur());return st.es.filter(e=>gk(e)==k)};
 const spare=e=>!e.n&&!e.k; // まだ一度も使っていない空欄
 const add=q=>{st.es.push(q={id:uid++,n:null,...q});st.sel=q.id};
 function toPart(j){const e=cur(),g=grp(),x=e.p==j?e:g.find(z=>z.p==j);
@@ -268,22 +270,26 @@ let drag=0;
 function nowText(){const e=cur(),nm=st.nm=='de'?de:en;const x=e.n&&conc(e);$('now').textContent=(e.p?PN[e.p]+'：':'')+(x?`記譜 ${dr(e.n.d,e.n.a)} → 実音 ${nm(x.d,x.a)}`:'未入力');}
 // なぞっている間は五線と音名だけを描き直す(画面の揺れを防ぐ)。候補と一覧は指を離したときに更新
 const light=()=>{nowText();staff();toneOn()};
+const PX=126,PD=178; // 音を重ねる楽器: 和音を描く位置と、入力欄との境目
 function staff(){
- const e=cur(),c=clef(e),R=rng(c),Y=yb(c),H=Y-R.lo*S+52,g=grp(),many=e.p>0;let h='';
+ const e=cur(),c=clef(e),R=rng(c),Y=yb(c),H=Y-R.lo*S+52,g=grp(),many=e.p>0,ply=poly(e);let h='';
+ const px={};if(ply){let last=-9,sh=0;for(const z of g.filter(z=>z.n).sort((a,b)=>a.n.d-b.n.d||a.n.a-b.n.a)){sh=z.n.d-last<2&&!sh?1:0;last=z.n.d;px[z.id]=[PX+sh*25,sh]}}
  $('staff').setAttribute('viewBox',`0 0 340 ${H}`);
  if(many){h+=`<rect x="${colX(e.p)-33}" y="4" width="66" height="${H-8}" rx="8" fill="var(--field)" opacity=".75"/>`;
   for(let j=1;j<5;j++)h+=`<rect x="${colX(j)-29}" y="7" width="58" height="28" rx="7" fill="var(${j==e.p?'--on':'--sheet'})" stroke="var(--on)" stroke-width="1.2"/><text x="${colX(j)}" y="26" text-anchor="middle" font-size="15" font-weight="900" fill="var(${j==e.p?'--onink':'--ink'})">${PN[j]}</text>`+(j>1?`<line x1="${colX(j)-34}" x2="${colX(j)-34}" y1="42" y2="${H-10}" stroke="var(--line)" stroke-width="1.2" stroke-dasharray="3 4"/>`:'')}
+ if(ply)h+=`<rect x="${PD}" y="4" width="158" height="${H-8}" rx="8" fill="var(--field)" opacity=".75"/><text x="118" y="26" text-anchor="middle" font-size="14" font-weight="900" fill="var(--soft)">選ぶ・消す</text><text x="${PD+79}" y="26" text-anchor="middle" font-size="14" font-weight="900" fill="var(--ink)">タップで音を足す</text>`;
  h+=`<rect x="6" y="7" width="52" height="28" rx="7" fill="var(--field)" stroke="var(--on)" stroke-width="1.2"/><text x="26" y="25.5" text-anchor="middle" font-size="13" font-weight="900" fill="var(--ink)">楽器</text><path d="M44 19l4-5 4 5zM44 23l4 5 4-5z" fill="var(--ink)"/>`;
  for(let j=0;j<5;j++)h+=`<line x1="8" x2="332" y1="${Y-j*2*S}" y2="${Y-j*2*S}" stroke="var(--ink)" stroke-width="1.2"/>`;
  h+='<g fill="var(--ink)">'+(c=='a'||c=='t'?gl('c',8,Y-((c=='a'?4:6)-4)*S,2*S/250):gl(c,8,Y,2*S/250))+'</g>';
- for(const z of many?g.filter(z=>z.p>0&&(z==e||z.p!=e.p)):[e]){if(!z.n)continue;
-  const q=z.n.d-R.b,y=Y-q*S,x=many?colX(z.p)+5:196,led=j=>`<line x1="${x-19}" x2="${x+19}" y1="${Y-j*S}" y2="${Y-j*S}" stroke="var(--ink)" stroke-width="1.4"/>`;
+ let ao=0,ad=-99;for(const z of ply?g.filter(z=>z.n).sort((a,b)=>b.n.d-a.n.d):many?g.filter(z=>z.p>0&&(z==e||z.p!=e.p)):[e]){if(!z.n)continue;
+  const q=z.n.d-R.b,y=Y-q*S,x=ply?px[z.id][0]:many?colX(z.p)+5:196,led=j=>`<line x1="${x-19}" x2="${x+19}" y1="${Y-j*S}" y2="${Y-j*S}" stroke="var(--ink)" stroke-width="1.4"/>`;
   for(let j=-2;j>=q;j-=2)h+=led(j);
   for(let j=10;j<=q;j+=2)h+=led(j);
-  h+=`<g fill="var(${z==e?'--hi':'--ink'})"><path fill-rule="evenodd" d="M${x-13} ${y}a13 ${S} 0 1 0 26 0a13 ${S} 0 1 0 -26 0M${x-5.5} ${y-3.5}a6.5 5 40 1 0 11 7a6.5 5 40 1 0 -11 -7"/>`+(z.n.a?acc(z.n.a,x-(Math.abs(z.n.a)==2?33:29),y):'')+'</g>';
-  h+=`<text x="${x-(many?5:0)}" y="${H-12}" text-anchor="middle" font-size="16" font-weight="900" fill="var(--ink)">${dr(z.n.d,z.n.a)}</text>`}
- if(drag&&e.n){const y=Y-(e.n.d-R.b)*S,x=many?colX(e.p)+5:196,t=y>76?y-42:y+16;h+=`<line x1="8" x2="332" y1="${y}" y2="${y}" stroke="var(--hi)" stroke-width="1.5" stroke-dasharray="5 4"/><rect x="${x-32}" y="${t}" width="64" height="28" rx="8" fill="var(--hi)"/><text x="${x}" y="${t+20}" text-anchor="middle" font-size="18" font-weight="900" fill="var(--onink)">${dr(e.n.d,e.n.a)}</text>`}
- if(!g.some(z=>z.n))h+=`<text x="${many?198:196}" y="${Y-10*S}" text-anchor="middle" font-size="15" font-weight="700" fill="var(--ink)">${many?'列をタップして音を入れる':'五線をタップして音を選ぶ'}</text>`;
+  h+=`<g fill="var(${z==e?'--hi':'--ink'})"><path fill-rule="evenodd" d="M${x-13} ${y}a13 ${S} 0 1 0 26 0a13 ${S} 0 1 0 -26 0M${x-5.5} ${y-3.5}a6.5 5 40 1 0 11 7a6.5 5 40 1 0 -11 -7"/>`+(z.n.a?acc(z.n.a,ply?(ao=ad-z.n.d<6?(ao+1)%3:0,ad=z.n.d,PX-29-ao*13):x-(Math.abs(z.n.a)==2?33:29),y):'')+'</g>';
+  if(!ply)  h+=`<text x="${x-(many?5:0)}" y="${H-12}" text-anchor="middle" font-size="16" font-weight="900" fill="var(--ink)">${dr(z.n.d,z.n.a)}</text>`}
+ if(ply)h+=`<text x="196" y="${H-12}" text-anchor="middle" font-size="${g.length>7?13:16}" font-weight="900" fill="var(--ink)">${g.filter(z=>z.n).sort((a,b)=>a.n.d-b.n.d||a.n.a-b.n.a).map(z=>`<tspan${z==e&&g.length>1?' fill="var(--hi)"':''}>${dr(z.n.d,z.n.a)}</tspan>`).join('　')}</text>`;
+ if(drag&&e.n){const y=Y-(e.n.d-R.b)*S,x=ply?px[e.id][0]:many?colX(e.p)+5:196,t=y>76?y-42:y+16;h+=`<line x1="8" x2="332" y1="${y}" y2="${y}" stroke="var(--hi)" stroke-width="1.5" stroke-dasharray="5 4"/><rect x="${x-32}" y="${t}" width="64" height="28" rx="8" fill="var(--hi)"/><text x="${x}" y="${t+20}" text-anchor="middle" font-size="18" font-weight="900" fill="var(--onink)">${dr(e.n.d,e.n.a)}</text>`}
+ if(!ply&&!g.some(z=>z.n))h+=`<text x="${many?198:196}" y="${Y-10*S}" text-anchor="middle" font-size="15" font-weight="700" fill="var(--ink)">${many?'列をタップして音を入れる':'五線をタップして音を選ぶ'}</text>`;
  $('staff').innerHTML=h;$('staff').setAttribute('aria-valuenow',e.n?e.n.d:0);$('staff').setAttribute('aria-valuetext',(e.p?PN[e.p]+' ':'')+(e.n?dr(e.n.d,e.n.a):'未入力'))}
 const setD=d=>{const e=cur(),R=rng(clef(e));d=Math.max(R.b+R.lo,Math.min(R.b+R.hi,d));if(e.n&&e.n.d==d)return;e.n={d,a:0};e.k=1;st.pick=null;drag?light():render()};
 // 指で隠れないよう、タッチのときは指の6段上(線3本ぶん)に音符を置く。マウスはその場所
@@ -306,13 +312,22 @@ $('pad').onpointerdown=ev=>{if(ev.button)return;finger=ev.pointerType=='touch';l
  if(x<60){$('pad').setPointerCapture(ev.pointerId);const at=openPick();wheel={y:ev.clientY,at,n:at,go:0};return}
  if(w&&y<39)return act(()=>toPart(j));
  $('pad').setPointerCapture(ev.pointerId);
+ if(poly(cur())){const g=grp(),d=fromY(ev),c=clef(cur()),ny=z=>Math.abs(y-(yb(c)-(z.n.d-rng(c).b)*S));
+  // 左の和音に触れたら一番近い音を、右なら同じ高さの音を探す。無ければ新しい音を足す
+  const near=g.filter(z=>z.n).sort((a,b)=>ny(a)-ny(b)||(a.id==st.sel?-1:1))[0],t=x<PD?(near&&ny(near)<S*2.2?near:null):g.find(z=>z.n&&z.n.d==d);
+  if(t){hold={id:t.id,y:ev.clientY,pick:x<PD&&t.id!=st.sel};return}
+  if(x<PD&&g.some(z=>z.n)){$('pad').releasePointerCapture(ev.pointerId);return}
+  keep();const q=cur().n?g.find(z=>!z.n):cur();if(q)st.sel=q.id;else add({i:cur().i,c,p:0});drag=1;setD(d);light();return}
  const t=w?(cur().p==j?cur():grp().find(z=>z.p==j)):cur(),d=fromY(ev);
  if(t?.n){const c=clef(t),ny=yb(c)-(t.n.d-rng(c).b)*S,nx=w?colX(j)+5:196;
   if(d==t.n.d||(Math.abs(y-ny)<S*1.6&&Math.abs(x-nx)<34)){hold={id:t.id,y:ev.clientY};return}}
  keep();if(w)toPart(j);drag=1;setD(d);light()};
 $('pad').onpointermove=ev=>{if(wheel){const dy=wheel.y-ev.clientY;if(Math.abs(dy)>8)wheel.go=1;if(wheel.go){const t=Math.max(0,Math.min((PI.length-1)*IH,wheel.at*IH+dy*1.4));$('pick').scrollTop=t;const n=Math.round(t/IH);if(n!=wheel.n){wheel.n=n;mark(n)}}return}if(hold&&Math.abs(ev.clientY-hold.y)>8){keep();st.sel=hold.id;hold=null;drag=1}if(!drag)return;const n=cur().n,v=rawY(ev);if(!n||Math.abs(v-n.d)>.7)setD(Math.round(v))};
 $('pad').addEventListener('touchmove',ev=>ev.preventDefault(),{passive:false});
-$('pad').onpointerup=()=>{if(wheel){const w=wheel;wheel=null;if(w.go)goInst(PI[w.n]);return}toneOff();if(hold){const id=hold.id;hold=null;act(()=>{st.sel=id;const e=cur();e.n=null;e.k=0;st.pick=null})}if(drag){drag=0;render()}};
+$('pad').onpointerup=()=>{if(wheel){const w=wheel;wheel=null;if(w.go)goInst(PI[w.n]);return}toneOff();if(hold){const id=hold.id,pk=hold.pick;hold=null;
+  if(pk){st.sel=id;render();finger=false;blip()}
+  else act(()=>{st.sel=id;const e=cur(),o=poly(e)&&grp().filter(z=>z!=e&&z.n);if(o?.length){st.es=st.es.filter(z=>z!=e);st.sel=o[o.length-1].id}else{e.n=null;e.k=0}st.pick=null})}
+ if(drag){drag=0;const e=cur();if(poly(e)&&e.n)st.es=st.es.filter(z=>z==e||gk(z)!=gk(e)||!z.n||z.n.d!=e.n.d||z.n.a!=e.n.a);render()}};
 $('pad').onpointercancel=()=>{late=0;if(wheel)shut();toneOff();hold=null;if(drag){drag=0;render()}};
 const step=v=>{const e=cur(),b=rng(clef(e)).b;keep();setD(e.n?e.n.d+v:b+4);blip()};
 $('staff').onkeydown=ev=>{const v={ArrowUp:1,ArrowDown:-1}[ev.key];if(v){ev.preventDefault();step(v)}const w={ArrowRight:1,ArrowLeft:-1}[ev.key],p=cur().p;if(w&&p&&p+w>0&&p+w<5){ev.preventDefault();act(()=>toPart(p+w))}};
@@ -382,7 +397,7 @@ function render(){
  stop();const e=cur();st.sel=e.id;st.es=st.es.filter(z=>z==e||!spare(z));const nm=st.nm=='de'?de:en;
  $('inst').value=e.i;{const l=Object.entries(I[e.i].cl);$('clef').innerHTML=l.map(([c,v])=>`<option value="${c}">${CN[c]}${c=='g'&&v.alt?'（B♭管用）':''}</option>`).join('');$('clef').value=clef(e);$('clef').disabled=l.length<2;
   const i=I[e.i];$('gen').hidden=!i.gen;if(i.gen){$('oct').innerHTML=[1,0,-1,-2].map(o=>`<option value="${o}">${ivl(i.s+12*o)}</option>`).join('');$('oct').value=oct(e);$('gname').value=e.nm||''}}$('a4').value=st.a4;$('nm').value=st.nm;
- $('split').textContent=e.p?'✓ 分ける':'分けない';$('split').setAttribute('aria-pressed',e.p>0);$('split').setAttribute('aria-label','1stから4thに分ける');
+ $('split').disabled=poly(e);$('split').textContent=poly(e)?'音を重ねる':e.p?'✓ 分ける':'分けない';$('split').setAttribute('aria-pressed',e.p>0);$('split').setAttribute('aria-label','1stから4thに分ける');
  nowText();
  staff();
  [-2,-1,0,1,2].forEach(a=>{const b=$('ac'+a);b.disabled=!e.n;b.setAttribute('aria-pressed',!!e.n&&e.n.a==a)});
@@ -428,10 +443,12 @@ $('jump').onclick=()=>$('cands').parentNode.scrollIntoView({block:'start'});
 $('up').onclick=()=>step(1);$('dn').onclick=()=>step(-1);
 $('inst').onchange=ev=>act(()=>toInst(I[ev.target.value]));
 // 音部記号を変えても五線上の位置はそのまま
-$('clef').onchange=ev=>act(()=>{const c=ev.target.value,R=rng(c);for(const e of grp()){const o=clef(e);if(e.n)e.n.d=Math.max(R.b+R.lo,Math.min(R.b+R.hi,e.n.d+R.b-rng(o).b));e.c=c}st.pick=null});
+$('clef').onchange=ev=>act(()=>{const c=ev.target.value,R=rng(c);
+ if(poly(cur())){const e=cur(),x=st.es.find(z=>z.i==e.i&&clef(z)==c);st.pick=null;if(x)st.sel=x.id;else if(spare(e))e.c=c;else add({i:e.i,c,p:0});return}
+ for(const e of grp()){const o=clef(e);if(e.n)e.n.d=Math.max(R.b+R.lo,Math.min(R.b+R.hi,e.n.d+R.b-rng(o).b));e.c=c}st.pick=null});
 $('a4').onchange=ev=>act(()=>{st.a4=+ev.target.value});$('nm').onchange=ev=>act(()=>{st.nm=ev.target.value});
 // パート分けの切り替え。やめるときは、音のある1パートだけを残す
-$('split').onclick=()=>{const e=cur(),g=grp(),w=g.filter(z=>z.n);
+$('split').onclick=()=>{const e=cur(),g=grp(),w=g.filter(z=>z.n);if(poly(e))return;
  if(!e.p)return act(()=>toPart(1));
  if(w.length>1){$('now').textContent='2パート以上に音があるので、まとめられません';return}
  act(()=>{const a=w[0]||e;st.es=st.es.filter(z=>z==a||!g.includes(z));a.p=0;st.sel=a.id})};
@@ -442,7 +459,7 @@ $('add').onclick=()=>act(()=>{const e=cur(),i=I[e.i],k=gk(e),l=sorted(),at=l.ind
  let j=INS.indexOf(i);do j=(j+1)%INS.length;while(!INS[j].c);toInst(INS[j])});
 $('snd').onclick=()=>{st.snd=!st.snd;render()};
 $('undo').onclick=()=>{if(hist.length){const{snd,syn}=st;st=JSON.parse(hist.pop());st.snd=snd;st.syn=syn;render()}};
-$('clrn').onclick=()=>act(()=>{st.es.forEach(e=>e.n=null);st.sel=sorted()[0].id;st.pick=st.ref=null});
+$('clrn').onclick=()=>act(()=>{st.es.forEach(e=>e.n=null);const seen={};st.es=st.es.filter(e=>!poly(e)||!seen[gk(e)]&&(seen[gk(e)]=1));st.sel=sorted()[0].id;st.pick=st.ref=null});
 $('clr').onclick=()=>act(()=>{st.es=[{id:uid++,i:'picc',p:1,n:null}];st.pick=st.ref=null});
 // 起動時はピッコロ1stの空欄から。設定は引き継ぎ、前回の入力は「元に戻す」で呼び出せる
 try{const o=JSON.parse(localStorage.getItem(KEY));o?.es?.forEach?.(e=>{if(e.i=='pfb'){e.i='pft';e.c='f'}});if(valid(o)){const{es,sel,ref,pick,demo}=o;load(o);const all=st;
