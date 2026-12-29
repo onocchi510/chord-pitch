@@ -485,6 +485,8 @@ window.__t={TB,sample,loadBank,actx,detect,cents,conc,I};
 // オフライン対応: sw.js がこのページを端末に保存する。保存が済んだかを画面の一番下に出す
 {const el=i=>document.getElementById(i),o=el('off'),t=el('toast'),h=el('home'),b=el('inst2');
  const OK='オフラインでも使えます。次からは、電波がなくても同じURLで開けます。',NG='オフラインの準備ができませんでした。つながる場所で開き直してください。';
+ // ファイルを直接開いた時や、sw.js の無い場所に置いた時: 案内は要らないので一言だけにする
+ const solo=()=>{h.remove();b.remove();o.textContent='このファイルは、インターネットにつながらなくても使えます。'};
  const app=matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
  const ua=navigator.userAgent,ios=/iPhone|iPad|iPod/.test(ua)||(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1),and=/Android/.test(ua);let ask=null;
  // 端末に合わせた「ホーム画面に追加」の案内。追加したアイコンから開いている時は出さない
@@ -494,11 +496,12 @@ window.__t={TB,sample,loadBank,actx,detect,cents,conc,I};
  addEventListener('beforeinstallprompt',e=>{e.preventDefault();ask=e;guide()});
  addEventListener('appinstalled',()=>{ask=null;b.hidden=h.hidden=true});
  b.onclick=async()=>{const a=ask;ask=null;b.hidden=true;try{await a.prompt()}catch(e){}};
- if(!('serviceWorker' in navigator))o.textContent='このブラウザでは、オフラインで使えません。iPhoneはSafari、AndroidはChromeで開いてください。';
- else{const done=()=>{if(o.textContent==OK)return;o.textContent=app?'オフラインでも使えます。次からは、電波がなくてもこのアイコンから開けます。':OK;
+ if(!/^https?:$/.test(location.protocol))solo();
+ else if(!('serviceWorker' in navigator))o.textContent='このブラウザでは、オフラインで使えません。iPhoneはSafari、AndroidはChromeで開いてください。';
+ else try{const done=()=>{if(o.textContent==OK)return;o.textContent=app?'オフラインでも使えます。次からは、電波がなくてもこのアイコンから開けます。':OK;
    let seen=0;try{seen=localStorage.getItem('chord-off');localStorage.setItem('chord-off',1)}catch(e){}
-   if(!seen){t.hidden=false;setTimeout(()=>t.hidden=true,5000)}},fail=()=>{if(!/でも使えます/.test(o.textContent))o.textContent=NG};
+   if(!seen){t.hidden=false;setTimeout(()=>t.hidden=true,5000)}},fail=()=>{if(/でも使えます/.test(o.textContent))return;fetch('sw.js',{cache:'no-store'}).then(q=>{q.ok&&/javascript/.test(q.headers.get('content-type'))?o.textContent=NG:solo()},solo)};
   navigator.serviceWorker.addEventListener('message',e=>{if(e.data=='chord-ready')done();if(e.data=='chord-fail')fail()});
   navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready).then(r=>r.active.postMessage('chord-check')).catch(fail);
-  navigator.storage?.persist?.().catch(()=>{})}}
+  navigator.storage?.persist?.().catch(()=>{})}catch(e){solo()}}
 </script></body></html>
